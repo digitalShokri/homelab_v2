@@ -10,6 +10,7 @@ A modern, modular monitoring stack built with OpenTelemetry and the Grafana LGTM
 - **Network Monitoring**: ntopng for deep packet inspection and network analysis
 - **Container Metrics**: Full Docker container and host resource monitoring
 - **Log Aggregation**: Centralized logging with Loki and Grafana Alloy
+- **Security Detection**: Falco runtime detection plus SSH/sudo/package alerts sent to Discord or Slack
 - **Media Streaming**: Integrated Jellyfin media server
 - **Easy Management**: Portainer for container management, Nginx Proxy Manager for reverse proxy
 
@@ -28,6 +29,10 @@ A modern, modular monitoring stack built with OpenTelemetry and the Grafana LGTM
 - **cAdvisor** - Container resource metrics
 - **ntopng** - Network traffic analysis
 - **NVIDIA GPU Exporter** - GPU metrics (temperature, memory, utilization)
+
+### Security
+- **Falco** - Runtime threat detection (eBPF): shells in containers, sensitive file reads, writes to system dirs
+- **Security alerts** - Grafana-managed rules on auth.log, dpkg.log and Falco events, plus a Security dashboard
 
 ### Management
 - **Portainer** - Docker container management UI
@@ -124,9 +129,21 @@ Once deployed, access services at:
 
 ### Alerting Setup
 
-1. Navigate to Grafana → Alerting
-2. Configure notification channels (email, Slack, etc.)
-3. Alert rules are pre-configured in `prometheus/config/rules/alerts.yml`
+Security alerts are provisioned in `grafana/provisioning/alerting/` and sent to
+one webhook:
+
+1. Set `SECURITY_WEBHOOK_URL` in `.env`. Use a Slack incoming webhook, or a
+   Discord webhook with `/slack` appended.
+2. Run `docker compose up -d grafana`.
+3. Check under Grafana → Alerting → Contact points → `security-webhook` → Test.
+
+The rules are SSH/RDP brute force, login from outside the LAN, sudo failure,
+account changes, package install/remove, Falco detections, and Falco not
+running. Alert links use `GF_SERVER_ROOT_URL` in `grafana/docker-compose.yml`,
+so keep its port matching the published Grafana port (3002).
+
+The Prometheus rules in `prometheus/config/rules/alerts.yml` evaluate, but there
+is no Alertmanager, so they don't notify anyone.
 
 ## 🛠️ Management Commands
 

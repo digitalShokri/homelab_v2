@@ -1,0 +1,310 @@
+# Grafana-managed security alerts (Loki + cAdvisor). Edit here, not in the UI.
+apiVersion: 1
+groups:
+- orgId: 1
+  name: security
+  folder: Security
+  interval: 1m
+  rules:
+  - uid: sec-ssh-bruteforce
+    title: SSH/RDP brute force
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      team: security
+      severity: critical
+    annotations:
+      summary: '{{ $values.B }} failed SSH/RDP logins in 5m'
+    data:
+    - refId: A
+      datasourceUid: P8E80F9AEF21F6940
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: 'sum(count_over_time({job="varlogs", filename="/var/log/auth.log"} |~ `sshd.*(Failed password|Invalid user)|xrdp-sesman:auth\): authentication failure` [5m]))'
+        queryType: range
+        instant: false
+        range: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 10
+  - uid: sec-login-outside-lan
+    title: Login from outside LAN
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      team: security
+      severity: critical
+    annotations:
+      summary: Successful SSH login from a non-LAN address
+    data:
+    - refId: A
+      datasourceUid: P8E80F9AEF21F6940
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: sum(count_over_time({job="varlogs", filename="/var/log/auth.log"} |~ `sshd.*Accepted` !~ `from (192\.168\.1\.|172\.20\.|127\.)` [5m]))
+        queryType: range
+        instant: false
+        range: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: sec-sudo-failure
+    title: Sudo failure
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      team: security
+      severity: warning
+    annotations:
+      summary: Failed sudo attempt
+    data:
+    - refId: A
+      datasourceUid: P8E80F9AEF21F6940
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: sum(count_over_time({job="varlogs", filename="/var/log/auth.log"} |~ `sudo.*(authentication failure|incorrect password|NOT in sudoers)` [5m]))
+        queryType: range
+        instant: false
+        range: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: sec-new-account
+    title: User or group created/changed
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      team: security
+      severity: warning
+    annotations:
+      summary: Local account or group modified
+    data:
+    - refId: A
+      datasourceUid: P8E80F9AEF21F6940
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: sum(count_over_time({job="varlogs", filename="/var/log/auth.log"} |~ `(useradd|groupadd|usermod|chpasswd|passwd)\[` [5m]))
+        queryType: range
+        instant: false
+        range: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: sec-package-change
+    title: Package installed or removed
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      team: security
+      severity: info
+    annotations:
+      summary: dpkg changed {{ $labels.pkg }}
+    data:
+    - refId: A
+      datasourceUid: P8E80F9AEF21F6940
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: sum by (pkg) (count_over_time({job="varlogs", filename="/var/log/dpkg.log"} |~ ` (install|remove|purge) ` | pattern `<_> <_> <action> <pkg> <_>` [5m]))
+        queryType: range
+        instant: false
+        range: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: sec-falco
+    title: Falco detection
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      team: security
+      severity: critical
+    annotations:
+      summary: 'Falco: {{ $labels.rule }} in {{ $labels.container }}'
+    data:
+    - refId: A
+      datasourceUid: P8E80F9AEF21F6940
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: sum by (rule, container) (count_over_time({service="falco"} | json | __error__="" | priority=~`Emergency|Alert|Critical|Error|Warning` | label_format container=`{{.output_fields_container_name}}`
+          [5m]))
+        queryType: range
+        instant: false
+        range: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: sec-falco-down
+    title: Falco not running
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      team: security
+      severity: critical
+    annotations:
+      summary: Runtime detection is offline
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 300
+        to: 0
+      model:
+        refId: A
+        expr: absent(container_last_seen{name="falco"}) or (time() - max(container_last_seen{name="falco"}) > 120)
+        queryType: ''
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0

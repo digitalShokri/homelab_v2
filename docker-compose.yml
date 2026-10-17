@@ -17,6 +17,9 @@ include:
   - path: ./ntopng/docker-compose.yml
   - path: ./nvidia-gpu-exporter/docker-compose.yml
 
+  # Security
+  - path: ./falco/docker-compose.yml
+
   # Management Services
   - path: ./portainer/docker-compose.yml
   - path: ./nginx-proxy-manager/docker-compose.yml

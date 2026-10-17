@@ -13,7 +13,11 @@ services:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin123}
       - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_SERVER_ROOT_URL=http://${SERVER_IP:-localhost}:3000
+      # Security alert webhook (Slack, or Discord URL + /slack). See provisioning/alerting/
+      # Placeholder keeps provisioning valid when unset (empty URL stops Grafana);
+      # alerts then fail to send and Grafana logs it.
+      - SECURITY_WEBHOOK_URL=${SECURITY_WEBHOOK_URL:-https://hooks.slack.com/services/UNSET}
+      - GF_SERVER_ROOT_URL=http://${SERVER_IP:-localhost}:3002
       # GF_INSTALL_PLUGINS is deprecated - use GF_PLUGINS_PREINSTALL instead
       # - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource,grafana-piechart-panel
     networks:

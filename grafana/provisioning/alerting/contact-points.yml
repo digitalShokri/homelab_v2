@@ -1,0 +1,23 @@
+apiVersion: 1
+
+# Security alerts -> chat webhook. Slack type works for both:
+#   Slack:   SECURITY_WEBHOOK_URL=https://hooks.slack.com/services/...
+#   Discord: SECURITY_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>/slack
+contactPoints:
+  - orgId: 1
+    name: security-webhook
+    receivers:
+      - uid: security-webhook
+        type: slack
+        settings:
+          url: $SECURITY_WEBHOOK_URL
+
+# Replaces the whole policy tree. Only Grafana-managed rules route here
+# (the Prometheus rules in alerts.yml have no Alertmanager and notify nobody).
+policies:
+  - orgId: 1
+    receiver: security-webhook
+    group_by: [alertname, rule, container]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h

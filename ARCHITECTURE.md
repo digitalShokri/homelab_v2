@@ -301,6 +301,24 @@ Applications
 - Let's Encrypt integration for free certificates
 - Recommended for internet-exposed services
 
+### Threat Detection
+
+```
+sshd/sudo/useradd/dpkg -> /var/log/auth.log, dpkg.log -> Alloy -> Loki
+Falco (eBPF syscalls)  -> JSON stdout -> Alloy docker source -> Loki {service="falco"}
+Loki + cAdvisor        -> Grafana-managed rules -> security-webhook (Discord/Slack)
+```
+
+- **Falco** runs privileged with `pid: host` and `network_mode: none`. It only
+  reads the Docker socket for container metadata. Local exceptions go in
+  `falco/config/rules.d/`. The default ruleset is not edited.
+- **Rules** live in `grafana/provisioning/alerting/security-rules.yml` (folder
+  "Security"). `contact-points.yml` replaces the whole notification policy
+  tree, so every Grafana-managed alert goes to the webhook.
+- **Coverage gaps:** no host auditd, no package file integrity check
+  (`dpkg --verify`), no ntopng alerting. Traces don't apply: Tempo only sees
+  apps that send OTLP.
+
 ### Firewall Recommendations
 
 ```bash
@@ -432,6 +450,7 @@ example, with `make n8n-enable` / `make n8n-disable`.
 ### Planned
 
 - [x] Tempo integration for distributed tracing
+- [x] Security alerting (Grafana unified alerting + Falco)
 - [ ] Alertmanager for advanced alerting
 - [ ] Mimir for long-term metrics storage
 - [ ] Service mesh observability (if needed)

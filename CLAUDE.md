@@ -50,6 +50,22 @@ include:
 - **ntopng** (port 3000): Network traffic analysis (host network mode)
 - **NVIDIA GPU Exporter** (port 9445): GPU metrics (utilization, temperature, memory)
 
+### Security
+- **Falco** (no ports, `network_mode: none`): Runtime threat detection via
+  modern eBPF (privileged, `pid: host`). JSON alerts on stdout reach Loki as
+  `{service="falco"}` through Alloy. Tune noise in
+  `falco/config/rules.d/homelab.yaml` (exceptions, not edits to defaults).
+- **Security alerts** (`grafana/provisioning/alerting/`): Grafana-managed
+  rules in folder "Security": SSH/RDP brute force, login from outside LAN,
+  sudo failure, account changes, dpkg install/remove, Falco Warning+, Falco
+  not running. All route to the `security-webhook` contact point
+  (`SECURITY_WEBHOOK_URL`; Discord: append `/slack`). The provisioning file
+  replaces the whole notification policy tree. Unset URL falls back to a
+  placeholder (an empty one stops Grafana), so sends fail until it is set.
+- **Security dashboard**: `grafana/provisioning/dashboards/security/`.
+- **Alert links** use `GF_SERVER_ROOT_URL` (`grafana/docker-compose.yml`). Keep
+  its port at the published Grafana port, 3002 (3000 on the host is ntopng).
+
 ### Management Services
 - **Portainer** (port 9000): Docker management UI
 - **Nginx Proxy Manager** (port 81): Reverse proxy, SSL termination
@@ -72,6 +88,7 @@ All environment-specific configuration. Key variables:
 - `GRAFANA_ADMIN_PASSWORD`: Grafana admin password
 - `MEDIA_*`: Media paths for Jellyfin
 - `PUID`/`PGID`: User/group IDs
+- `SECURITY_WEBHOOK_URL`: Slack/Discord webhook for security alerts
 - `COMPOSE_PROFILES`: Optional add-ons to start (e.g. `n8n`; empty = none)
 - `N8N_ENCRYPTION_KEY`: Encrypts n8n's saved credentials. Never change it once
   set, and back it up.

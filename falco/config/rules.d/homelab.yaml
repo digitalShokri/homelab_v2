@@ -1,0 +1,10 @@
+# Local Falco overrides, loaded after the default falco_rules.yaml.
+# Tune noise here instead of editing defaults, e.g.:
+#
+# - rule: Read sensitive file untrusted
+#   exceptions:
+#     - name: homelab_monitors
+#       fields: [container.name]
+#       values: [[cadvisor], [node-exporter]]
+#   override:
+#     exceptions: append
