@@ -134,23 +134,6 @@ validate_ip() {
     fi
 }
 
-# Function to validate directory path
-validate_path() {
-    local path=$1
-    if [ -d "$path" ]; then
-        return 0
-    else
-        echo -e "${YELLOW}⚠${NC} Directory does not exist: $path"
-        read -p "Create it? (y/N): " create
-        if [[ $create =~ ^[Yy]$ ]]; then
-            mkdir -p "$path"
-            echo -e "${GREEN}✓${NC} Created directory: $path"
-            return 0
-        fi
-        return 1
-    fi
-}
-
 # Main setup function
 main_setup() {
     # Detect system info
@@ -196,11 +179,6 @@ main_setup() {
 
     get_input "Metrics retention period" "15d" PROMETHEUS_RETENTION
 
-    # Loki Configuration
-    print_section "Loki Configuration"
-
-    get_input "Log retention period (hours)" "720" LOKI_RETENTION_HOURS
-
     # Jellyfin Configuration
     print_section "Jellyfin Configuration"
 
@@ -213,15 +191,13 @@ main_setup() {
         get_input "Path to TV Shows directory" "/media/tv" MEDIA_TV
         get_input "Path to Music directory" "/media/music" MEDIA_MUSIC
         get_input "Path to Photos directory" "/media/photos" MEDIA_PHOTOS
-
-        JELLYFIN_PUBLISHED_URL="http://${SERVER_IP}:8096"
     else
         MEDIA_MOVIES="/path/to/movies"
         MEDIA_TV="/path/to/tv"
         MEDIA_MUSIC="/path/to/music"
         MEDIA_PHOTOS="/path/to/photos"
-        JELLYFIN_PUBLISHED_URL="http://${SERVER_IP}:8096"
     fi
+    JELLYFIN_PUBLISHED_URL="http://${SERVER_IP}:8096"
 
     # Optional add-ons (Compose profiles)
     print_section "Optional Add-ons"
@@ -269,11 +245,6 @@ GRAFANA_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
 PROMETHEUS_RETENTION=${PROMETHEUS_RETENTION}
 
 # ============================================
-# LOKI CONFIGURATION
-# ============================================
-LOKI_RETENTION_PERIOD=${LOKI_RETENTION_HOURS}h
-
-# ============================================
 # JELLYFIN CONFIGURATION
 # ============================================
 JELLYFIN_PUBLISHED_URL=${JELLYFIN_PUBLISHED_URL}
@@ -281,11 +252,6 @@ MEDIA_MOVIES=${MEDIA_MOVIES}
 MEDIA_TV=${MEDIA_TV}
 MEDIA_MUSIC=${MEDIA_MUSIC}
 MEDIA_PHOTOS=${MEDIA_PHOTOS}
-
-# ============================================
-# OPENTELEMETRY COLLECTOR
-# ============================================
-OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
 
 # ============================================
 # OPTIONAL ADD-ONS
@@ -305,7 +271,6 @@ EOF
     echo -e "Network Interface:   ${BLUE}${NETWORK_INTERFACE}${NC}"
     echo -e "Grafana Admin:       ${BLUE}${GRAFANA_ADMIN_USER}${NC}"
     echo -e "Prometheus Retention:${BLUE}${PROMETHEUS_RETENTION}${NC}"
-    echo -e "Loki Retention:      ${BLUE}${LOKI_RETENTION_HOURS}h${NC}"
     echo -e "Add-ons:             ${BLUE}${COMPOSE_PROFILES:-none}${NC}"
     echo ""
 

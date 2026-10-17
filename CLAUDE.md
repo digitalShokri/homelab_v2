@@ -42,7 +42,7 @@ include:
 
 ### Telemetry Collection
 - **OpenTelemetry Collector** (ports 4317/4318): Unified telemetry pipeline
-  - Receives: OTLP (gRPC/HTTP), host metrics, Docker stats
+  - Receives: OTLP (gRPC/HTTP) and its own `:8888` metrics
   - Exports: Prometheus (metrics, scraped from `:8889`), Tempo (traces);
     OTLP logs go to `debug` only (not yet wired to Loki)
 - **Node Exporter** (port 9100): Host system metrics
@@ -108,8 +108,8 @@ All environment-specific configuration. Key variables:
 - **Docker logs**: `loki.source.docker` reads every container on the host
   through the Docker API (socket). Labels: `container`, `stream`, `service`,
   `project` (compose service and project). No `job` label.
-- **System logs**: `/var/log/*log` → `job="varlogs"`, `/var/log/syslog` →
-  `job="syslog"` (plus `filename`)
+- **System logs**: `/var/log/*log` → `job="varlogs"` (plus `filename`; this
+  glob covers `/var/log/syslog` too, so there is no separate syslog job)
 - **Journal**: whole journal → `job="conky"`, `app="conky"`, plus `unit`,
   `host`, `identifier`
 - **Label contract**: do not rename or add labels. The 404ambitions dashboard
@@ -119,7 +119,8 @@ All environment-specific configuration. Key variables:
 - **Validate**: `docker run --rm -v "$PWD/alloy/config:/c:ro" grafana/alloy:v1.20.1 validate /c/config.alloy`
 
 ### OpenTelemetry Collector (`otel-collector/config/otel-collector-config.yml`)
-- **Receivers**: OTLP, hostmetrics, prometheus, docker_stats
+- **Receivers**: OTLP, prometheus (self-scrape of `:8888`). Host and container
+  metrics come from node-exporter and cAdvisor, not the collector
 - **Processors**: memory_limiter, resourcedetection, resource/drop-volatile (metrics only), attributes, batch
 - **Exporters**: prometheus (metrics, `:8889`), otlp/tempo (traces), debug (logs)
 - **Telemetry endpoint**: `:8888` (collector's own metrics)
@@ -142,99 +143,20 @@ All environment-specific configuration. Key variables:
 
 ## Common Development Tasks
 
-### Start/Stop Services
+General Docker/Prometheus/Loki how-to lives in README.md and ARCHITECTURE.md.
+Project-specific rules:
 
-```bash
-# Start all services
-docker compose up -d
-
-# Start specific service
-docker compose up -d [service-name]
-
-# Stop all services
-docker compose down
-
-# Restart service after config change
-docker compose restart [service-name]
-```
-
-### View Logs
-
-```bash
-# All services
-docker compose logs -f
-
-# Specific service
-docker compose logs -f [service-name]
-
-# Tail last 100 lines
-docker compose logs --tail=100 [service-name]
-```
-
-### Configuration Changes
-
-**For services with hot-reload** (Prometheus, Grafana):
-```bash
-# Edit config file
-nano [service]/config/[config-file]
-
-# Reload without restart (Prometheus only)
-curl -X POST http://localhost:9090/-/reload
-
-# Or restart service
-docker compose restart [service-name]
-```
-
-**For services without hot-reload**:
-```bash
-# Edit config
-nano [service]/config/[config-file]
-
-# Restart service
-docker compose restart [service-name]
-```
-
-### Adding a New Service
-
-1. Create directory structure:
-   ```bash
-   mkdir -p new-service/config
-   ```
-
-2. Create `new-service/docker-compose.yml`:
-   ```yaml
-   services:
-     new-service:
-       image: image-name:tag
-       container_name: new-service
-       restart: unless-stopped
-       ports:
-         - "PORT:PORT"
-       volumes:
-         - ./config:/config
-         - ./data:/data
-       networks:
-         - monitoring
-   ```
-
-3. Add to main `docker-compose.yml`:
-   ```yaml
-   include:
-     - path: ./new-service/docker-compose.yml
-   ```
-
-4. If the service exposes metrics, add Prometheus scrape job:
-   ```yaml
-   # prometheus/config/prometheus.yml
-   scrape_configs:
-     - job_name: 'new-service'
-       static_configs:
-         - targets: ['new-service:PORT']
-   ```
-
-5. Logs are auto-collected by Alloy (Docker logs)
-
-6. Update landing page if user-facing service
+- **New service**: own directory (`docker-compose.yml`, `config/`, gitignored
+  `data/`), add it to `include:` in the root `docker-compose.yml`, put it on the
+  `monitoring` network, add a Prometheus scrape job if it exposes metrics, and
+  add data-dir ownership to `fix-permissions.sh` (`setup.sh` calls it). Docker
+  logs are collected by Alloy automatically. Update the landing page if it's
+  user-facing.
+- **`.env` changes** need `docker compose up -d <service>`; `restart` does not
+  re-read `.env` (e.g. `NETWORK_INTERFACE` for ntopng).
+- **Prometheus rules** in `prometheus/config/rules/alerts.yml` evaluate but
+  notify nobody (no Alertmanager). Alerts that must reach someone go in
+  `grafana/provisioning/alerting/`.
 
 ### Optional Add-ons
 
@@ -256,131 +178,11 @@ make n8n-disable   # stop + remove the container; n8n/data/ and the key are kept
 - Add-on Prometheus jobs are static targets, so they show down while the add-on
   is disabled. Don't add `absent()`/`up == 0` alerts for them. (`dns_sd`
   avoids the down target but logs an ERROR every refresh.)
-- Wire the add-on into `setup.sh` (`create_data_dir`), `fix-permissions.sh`
-  (`fix_data_dir`), the wizard's "Optional Add-ons" section, `.env.example`
-  and the landing page.
+- Wire the add-on into `fix-permissions.sh` (`fix_data_dir`; `setup.sh` calls
+  it), the wizard's "Optional Add-ons" section, `.env.example` and the landing
+  page.
 - n8n logs carry `project="homelab_v2"` and `service="n8n"` (Alloy label
   contract).
-
-### Adding Prometheus Alerts
-
-1. Edit `prometheus/config/rules/alerts.yml`
-2. Add alert rule:
-   ```yaml
-   groups:
-     - name: my_alerts
-       interval: 30s
-       rules:
-         - alert: MyAlert
-           expr: metric_name > threshold
-           for: 5m
-           labels:
-             severity: warning
-           annotations:
-             summary: "Alert description"
-             description: "{{ $labels.instance }} details"
-   ```
-
-3. Reload Prometheus:
-   ```bash
-   docker compose restart prometheus
-   ```
-
-4. Configure notifications in Grafana → Alerting
-
-### Modifying Loki Log Retention
-
-1. Edit `loki/config/loki-config.yml`:
-   ```yaml
-   limits_config:
-     retention_period: 720h  # Change this (hours)
-   ```
-
-2. Restart Loki:
-   ```bash
-   docker compose restart loki
-   ```
-
-### Modifying Prometheus Retention
-
-1. Update `.env`:
-   ```bash
-   PROMETHEUS_RETENTION=30d  # Change retention
-   ```
-
-2. Restart Prometheus:
-   ```bash
-   docker compose restart prometheus
-   ```
-
-### Updating ntopng Network Interface
-
-1. Check available interfaces:
-   ```bash
-   ip a
-   ```
-
-2. Update `.env`:
-   ```bash
-   NETWORK_INTERFACE=ens18  # Your interface
-   ```
-
-3. Recreate ntopng (`restart` does not re-read `.env`):
-   ```bash
-   docker compose up -d ntopng
-   ```
-
-## Data Flow Understanding
-
-### How Logs Flow
-```
-Container logs → Alloy (Docker API via socket) →
-Loki (stores) → Grafana (queries via LogQL)
-
-/var/log/*log, /var/log/syslog, journald → Alloy → Loki
-```
-
-### How Metrics Flow
-```
-Exporter (node-exporter, cadvisor) →
-Prometheus (scrapes every 15s) →
-Grafana (queries via PromQL)
-
-OR
-
-Application → OTEL Collector (receivers) →
-OTEL Collector (exporters) → Prometheus → Grafana
-```
-
-### How Traces Flow
-```
-Application → OTEL Collector (OTLP 4317/4318) → Tempo → Grafana (TraceQL)
-Tempo metrics generator → Prometheus (remote write) → service graph, span metrics
-```
-
-### How Network Monitoring Works
-```
-Network packets → ntopng (captures $NETWORK_INTERFACE and br-monitoring in host mode) →
-RRD/SQLite (stores) → ntopng Web UI (displays)
-```
-
-## Important File Locations
-
-### Configuration Files (tracked in Git)
-- `*/config/*.yml` - Service configurations
-- `*/config/*.conf` - Additional configs
-- `grafana/provisioning/` - Auto-provisioned datasources/dashboards
-- `.env.example` - Environment variable template
-- `*/docker-compose.yml` - Service definitions
-
-### Data Directories (gitignored)
-- `*/data/` - Runtime data
-- `*/cache/` - Cache data
-- `*/lib/` - Libraries/additional data
-- `jellyfin/config/` - Jellyfin metadata
-- `nginx-proxy-manager/data/` - NPM configs
-- `nginx-proxy-manager/letsencrypt/` - SSL certificates
-- `n8n/data/` - n8n workflows, credentials, SQLite DB (included in `make backup`)
 
 ## Networking
 
@@ -390,12 +192,8 @@ RRD/SQLite (stores) → ntopng Web UI (displays)
 - **Subnet**: 172.20.0.0/16
 - **Usage**: All services except ntopng
 
-### Service Communication
-Services communicate by container name (Docker DNS):
-- `http://grafana:3002`
-- `http://prometheus:9090`
-- `http://loki:3100`
-- etc.
+Services reach each other by container name and container port (e.g.
+`http://grafana:3000`, not the host port 3002).
 
 ### ntopng Special Case
 - Uses `network_mode: host` for packet capture
@@ -427,161 +225,11 @@ Services communicate by container name (Docker DNS):
 | NVIDIA GPU Exporter | 9445 | HTTP | Internal |
 | n8n (add-on) | 5678 | HTTP | Yes (when enabled) |
 
-## Troubleshooting Common Issues
+## Documentation
 
-### Service Won't Start
-```bash
-# Check logs
-docker compose logs [service-name]
-
-# Check if port is in use
-sudo netstat -tlnp | grep [port]
-
-# Check service health
-docker compose ps [service-name]
-```
-
-### Prometheus Not Scraping
-1. Check targets: `http://localhost:9090/targets`
-2. Verify service is in `monitoring` network
-3. Test connectivity:
-   ```bash
-   docker exec prometheus ping [target-service]
-   ```
-
-### Loki Not Receiving Logs
-1. Check Alloy is running: `docker compose ps alloy`
-2. Check Alloy logs: `docker compose logs alloy`
-3. Check component health in the Alloy UI (`localhost:12345`) and the
-   Prometheus target `up{job="alloy"}` (alert `AlloyDown`)
-4. Verify Loki datasource in Grafana
-5. Test query in Grafana Explore: `{container="prometheus"}`
-
-### ntopng Not Capturing Traffic
-1. Verify interface: `ip a`
-2. Update `NETWORK_INTERFACE` in `.env`
-3. Check ntopng has proper capabilities:
-   ```bash
-   docker inspect ntopng | grep -A 10 CapAdd
-   ```
-4. Recreate: `docker compose up -d ntopng`
-
-### OTEL Collector Not Working
-1. Check OTEL Collector logs: `docker compose logs otel-collector`
-2. Check health endpoint: `curl http://localhost:13133`
-3. Verify receivers are accepting data
-4. Check exporters are sending to Prometheus/Loki
-
-## Security Notes
-
-### Default Credentials
-- Grafana: `admin` / (from `.env`)
-- NPM: `admin@example.com` / `changeme` (CHANGE IMMEDIATELY!)
-- Portainer: Create on first visit
-- Jellyfin: Create on first visit
-- n8n (add-on): Create owner on first visit
-
-### No Authentication (Internal Only)
-- Prometheus
-- Loki
-- OTEL Collector
-- Alloy
-- Tempo
-- Node Exporter
-- cAdvisor
-
-### Securing Services
-Use Nginx Proxy Manager to:
-1. Add SSL certificates (Let's Encrypt)
-2. Add authentication layers
-3. Create reverse proxy rules
-4. Restrict access by IP
-
-## Performance Tuning
-
-### Prometheus
-- Adjust scrape interval in `prometheus.yml` (trade-off: granularity vs load)
-- Reduce retention if disk space limited
-- Use recording rules for expensive queries
-
-### Loki
-- Adjust `ingestion_rate_mb` and `per_stream_rate_limit` for high-volume logs
-- Reduce retention if disk space limited
-- Use LogQL filters to reduce query load
-
-### OTEL Collector
-- Adjust batch processor `timeout` and `send_batch_size`
-- Configure `memory_limiter` to prevent OOM
-- Enable/disable specific receivers based on needs
-
-## Best Practices for Modifications
-
-1. **Always edit configs in `*/config/` directories**
-2. **Test changes on non-production first**
-3. **Back up before major changes**:
-   ```bash
-   tar czf backup-$(date +%Y%m%d).tar.gz */config/ .env
-   ```
-4. **Use environment variables** in `.env` instead of hardcoding
-5. **Document custom dashboards** in Grafana or export to `grafana/provisioning/dashboards/`
-6. **Version control all config changes** in Git
-7. **Never commit data directories** (already gitignored)
-
-## Useful Query Examples
-
-### PromQL (Prometheus)
-```promql
-# CPU usage by container
-rate(container_cpu_usage_seconds_total[5m]) * 100
-
-# Memory usage by container
-container_memory_usage_bytes / container_spec_memory_limit_bytes * 100
-
-# Disk usage by mount
-100 - ((node_filesystem_avail_bytes / node_filesystem_size_bytes) * 100)
-```
-
-### LogQL (Loki)
-```logql
-# All logs from Prometheus container
-{container="prometheus"}
-
-# Error logs across all containers
-{container=~".+"} |= "error"
-
-# Logs from specific service with level filter
-{com_docker_compose_service="grafana"} | json | level="error"
-```
-
-## Documentation References
-
-- [README.md](README.md) - Getting started and quick reference
-- [SETUP.md](SETUP.md) - Detailed setup instructions
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Architecture details and design decisions
-- [Grafana Docs](https://grafana.com/docs/)
-- [Prometheus Docs](https://prometheus.io/docs/)
-- [Loki Docs](https://grafana.com/docs/loki/)
-- [OpenTelemetry Docs](https://opentelemetry.io/docs/)
-
-## Development Workflow
-
-When making changes:
-
-1. **Read** relevant config file
-2. **Edit** using Edit tool (preserving exact formatting)
-3. **Test** by restarting affected service
-4. **Verify** service still works (check logs, access UI)
-5. **Document** significant changes in comments or docs
-
-When adding features:
-
-1. **Plan** the architecture change
-2. **Create** new service directory if needed
-3. **Configure** service-specific settings
-4. **Integrate** with main compose file
-5. **Add monitoring** (Prometheus scrape, Loki collection)
-6. **Test** thoroughly
-7. **Document** in relevant .md files
+- [README.md](README.md): getting started, service URLs, alerting setup
+- [SETUP.md](SETUP.md): detailed setup and troubleshooting
+- [ARCHITECTURE.md](ARCHITECTURE.md): data flows, security, design decisions
 
 ## Dependent project: 404ambitions
 

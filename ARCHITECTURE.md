@@ -157,9 +157,8 @@ Applications
 │                  │
 │ Receivers:       │
 │  - OTLP          │
-│  - Host Metrics  │
-│  - Docker Stats  │
 │  - Prometheus    │
+│    (self :8888)  │
 │                  │
 │ Processors:      │
 │  - Batch         │

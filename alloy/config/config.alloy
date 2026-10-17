@@ -2,7 +2,7 @@
 // LABEL CONTRACT: names and values must stay identical to the Promtail
 // output. Consumers: 404ambitions dashboard ({project="404ambitions"}),
 // Tempo traces->logs (service.name -> service), the n8n add-on
-// ({project="homelab_v2", service="n8n"}), job=varlogs|syslog|conky.
+// ({project="homelab_v2", service="n8n"}), job=varlogs|conky.
 // Do not rewrite log lines either: Loki's TraceID derived field reads them.
 
 logging {
@@ -61,30 +61,13 @@ loki.source.docker "containers" {
 
 // ---------------------------------------------------------------------------
 // Job "system": /var/log/*log -> job="varlogs"
-// (also matches /var/log/syslog and binary lastlog: Promtail parity)
+// (also matches /var/log/syslog, so there is no separate syslog job, and
+// binary lastlog: Promtail parity)
 // ---------------------------------------------------------------------------
 loki.source.file "varlogs" {
 	targets = [{
 		__path__ = "/var/log/*log",
 		job      = "varlogs",
-	}]
-	// tail_from_end only applies to files with no stored position.
-	tail_from_end = true
-	forward_to    = [loki.write.local.receiver]
-
-	file_match {
-		enabled     = true
-		sync_period = "10s"
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Job "syslog": /var/log/syslog -> job="syslog"
-// ---------------------------------------------------------------------------
-loki.source.file "syslog" {
-	targets = [{
-		__path__ = "/var/log/syslog",
-		job      = "syslog",
 	}]
 	// tail_from_end only applies to files with no stored position.
 	tail_from_end = true

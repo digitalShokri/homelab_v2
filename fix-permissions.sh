@@ -44,10 +44,12 @@ echo -e "${GREEN}User:${NC} $ACTUAL_USER (UID: $USER_UID, GID: $USER_GID)"
 echo -e "${GREEN}Project Directory:${NC} $SCRIPT_DIR"
 echo ""
 
-# Ask if services should be stopped
-read -p "Stop all services before fixing permissions? (recommended) [Y/n]: " -n 1 -r
-echo
-if [[ ! $REPLY =~ ^[Nn]$ ]]; then
+# Ask if services should be stopped (setup.sh sets SKIP_STOP=1: nothing runs yet)
+if [ -z "$SKIP_STOP" ]; then
+    read -p "Stop all services before fixing permissions? (recommended) [Y/n]: " -n 1 -r
+    echo
+fi
+if [ -z "$SKIP_STOP" ] && [[ ! $REPLY =~ ^[Nn]$ ]]; then
     echo -e "${YELLOW}Stopping services...${NC}"
     cd "$SCRIPT_DIR"
     docker compose down
@@ -136,22 +138,6 @@ done
 
 # ntopng - drops privileges to ntopng (UID 997, GID 990)
 fix_data_dir "ntopng" "997" "990" "ntopng user"
-
-# OTEL Collector
-if [ -d "$SCRIPT_DIR/otel-collector/data" ]; then
-    echo -e "${YELLOW}Fixing:${NC} otel-collector/data/ → $USER_UID:$USER_GID"
-    chown -R "$USER_UID:$USER_GID" "$SCRIPT_DIR/otel-collector/data"
-    chmod -R 755 "$SCRIPT_DIR/otel-collector/data"
-    echo -e "${GREEN}✓${NC} Fixed"
-fi
-
-# NVIDIA GPU Exporter
-if [ -d "$SCRIPT_DIR/nvidia-gpu-exporter/data" ]; then
-    echo -e "${YELLOW}Fixing:${NC} nvidia-gpu-exporter/data/ → $USER_UID:$USER_GID"
-    chown -R "$USER_UID:$USER_GID" "$SCRIPT_DIR/nvidia-gpu-exporter/data"
-    chmod -R 755 "$SCRIPT_DIR/nvidia-gpu-exporter/data"
-    echo -e "${GREEN}✓${NC} Fixed"
-fi
 
 echo ""
 echo -e "${BLUE}Fixing Configuration Directory Permissions...${NC}"

@@ -6,19 +6,6 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 
-  # Collect host metrics
-  hostmetrics:
-    collection_interval: 30s
-    scrapers:
-      cpu:
-      disk:
-      filesystem:
-      load:
-      memory:
-      network:
-      paging:
-      processes:
-
   # Scrape Prometheus endpoints
   prometheus:
     config:
@@ -27,20 +14,6 @@ receivers:
           scrape_interval: 15s
           static_configs:
             - targets: ['localhost:8888']
-
-  # Docker stats receiver
-  docker_stats:
-    endpoint: unix:///var/run/docker.sock
-    collection_interval: 30s
-    timeout: 10s
-    api_version: "1.44"
-    metrics:
-      container.memory.usage.limit:
-        enabled: true
-      container.memory.percent:
-        enabled: true
-      container.cpu.usage.total:
-        enabled: true
 
 processors:
   # Batch metrics, traces, and logs to reduce API calls
@@ -93,7 +66,7 @@ exporters:
     namespace: otel
     # `environment` is already added by the attributes processor; setting it
     # here too made every metric fail with "duplicate label names".
-    # Keep resource attributes (e.g. container.name on docker_stats) as labels.
+    # Keep resource attributes (e.g. service.name) as labels.
     resource_to_telemetry_conversion:
       enabled: true
 
@@ -120,16 +93,12 @@ exporters:
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
-  pprof:
-    endpoint: 0.0.0.0:1777
-  zpages:
-    endpoint: 0.0.0.0:55679
 
 service:
-  extensions: [health_check, pprof, zpages]
+  extensions: [health_check]
   pipelines:
     metrics:
-      receivers: [otlp, hostmetrics, prometheus, docker_stats]
+      receivers: [otlp, prometheus]
       processors: [memory_limiter, resourcedetection, resource/drop-volatile, attributes, batch]
       exporters: [prometheus, debug]
 

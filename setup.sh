@@ -181,115 +181,11 @@ else
 fi
 
 ################################################################################
-# 5. Create Data Directories with Proper Permissions
+# 5-6. Data and config directories (one ownership table, in fix-permissions.sh)
 ################################################################################
-print_section "5. Creating Data Directories"
+print_section "5. Creating Data and Config Directories"
 
-# Function to create directory with specific ownership
-create_data_dir() {
-    local service=$1
-    local uid=$2
-    local gid=$3
-    local description=$4
-
-    local dir="$SCRIPT_DIR/$service/data"
-
-    if [ ! -d "$dir" ]; then
-        echo -e "${YELLOW}Creating:${NC} $service/data/ (owner: $uid:$gid) - $description"
-        mkdir -p "$dir"
-    else
-        echo -e "${GREEN}Exists:${NC} $service/data/ (updating permissions)"
-    fi
-
-    chown -R "$uid:$gid" "$dir"
-    chmod -R 755 "$dir"
-}
-
-# Grafana - runs as UID 472
-create_data_dir "grafana" "472" "472" "Grafana default user"
-
-# Prometheus - runs as UID 65534 (nobody)
-create_data_dir "prometheus" "65534" "65534" "Prometheus nobody user"
-
-# Loki - runs as UID 10001
-create_data_dir "loki" "10001" "10001" "Loki default user"
-
-# Tempo - runs as UID 10001
-create_data_dir "tempo" "10001" "10001" "Tempo default user"
-
-# n8n (optional add-on) - image runs as node (UID 1000), ignores PUID/PGID.
-# Created even when the profile is off so enabling it later just works.
-create_data_dir "n8n" "1000" "1000" "n8n node user"
-
-# Alloy - runs as root (reads docker.sock and /var/log)
-create_data_dir "alloy" "0" "0" "Root (Alloy reads docker.sock and /var/log)"
-
-# Portainer - runs as root, but we'll use user permissions for easier management
-create_data_dir "portainer" "$USER_UID" "$USER_GID" "User-owned (Portainer runs as root)"
-
-# Nginx Proxy Manager - runs as root, use user permissions
-for dir in data letsencrypt; do
-    local full_dir="$SCRIPT_DIR/nginx-proxy-manager/$dir"
-    if [ ! -d "$full_dir" ]; then
-        echo -e "${YELLOW}Creating:${NC} nginx-proxy-manager/$dir/ (owner: root)"
-        mkdir -p "$full_dir"
-    else
-        echo -e "${GREEN}Exists:${NC} nginx-proxy-manager/$dir/"
-    fi
-    # NPM needs to run as root for port binding, but we'll set permissive permissions
-    chmod -R 755 "$full_dir"
-done
-
-# ntopng - starts as root, drops privileges to ntopng (UID 997, GID 990)
-create_data_dir "ntopng" "997" "990" "ntopng user"
-
-# Jellyfin - uses PUID/PGID from .env
-for dir in config cache; do
-    local full_dir="$SCRIPT_DIR/jellyfin/$dir"
-    if [ ! -d "$full_dir" ]; then
-        echo -e "${YELLOW}Creating:${NC} jellyfin/$dir/ (owner: $USER_UID:$USER_GID)"
-        mkdir -p "$full_dir"
-    else
-        echo -e "${GREEN}Exists:${NC} jellyfin/$dir/"
-    fi
-    chown -R "$USER_UID:$USER_GID" "$full_dir"
-    chmod -R 755 "$full_dir"
-done
-
-# OTEL Collector - create data directory if needed
-if [ ! -d "$SCRIPT_DIR/otel-collector/data" ]; then
-    echo -e "${YELLOW}Creating:${NC} otel-collector/data/ (owner: $USER_UID:$USER_GID)"
-    mkdir -p "$SCRIPT_DIR/otel-collector/data"
-    chown -R "$USER_UID:$USER_GID" "$SCRIPT_DIR/otel-collector/data"
-fi
-
-# NVIDIA GPU Exporter - if it exists
-if [ -d "$SCRIPT_DIR/nvidia-gpu-exporter" ]; then
-    if [ ! -d "$SCRIPT_DIR/nvidia-gpu-exporter/data" ]; then
-        echo -e "${YELLOW}Creating:${NC} nvidia-gpu-exporter/data/ (owner: $USER_UID:$USER_GID)"
-        mkdir -p "$SCRIPT_DIR/nvidia-gpu-exporter/data"
-        chown -R "$USER_UID:$USER_GID" "$SCRIPT_DIR/nvidia-gpu-exporter/data"
-    fi
-fi
-
-echo -e "${GREEN}✓${NC} All data directories created with proper permissions"
-
-################################################################################
-# 6. Fix Config Directory Permissions
-################################################################################
-print_section "6. Fixing Configuration Directory Permissions"
-
-# Make sure all config directories are readable by containers
-for service_dir in "$SCRIPT_DIR"/*/; do
-    if [ -d "${service_dir}config" ]; then
-        service_name=$(basename "$service_dir")
-        echo -e "${GREEN}Fixing:${NC} $service_name/config/"
-        chmod -R 755 "${service_dir}config"
-        chown -R "$USER_UID:$USER_GID" "${service_dir}config"
-    fi
-done
-
-echo -e "${GREEN}✓${NC} Configuration directories permissions fixed"
+SKIP_STOP=1 "$SCRIPT_DIR/fix-permissions.sh" "$ACTUAL_USER"
 
 ################################################################################
 # 7. Docker Socket Permissions
