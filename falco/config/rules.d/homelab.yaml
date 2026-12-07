@@ -8,3 +8,13 @@
 #       values: [[cadvisor], [node-exporter]]
 #   override:
 #     exceptions: append
+
+# Firecrawl's Postgres healthcheck (pg_isready, every 5s) reads /etc/shadow
+# via PAM. Scoped to that container and process only.
+- rule: Read sensitive file untrusted
+  exceptions:
+    - name: firecrawl_pg_isready
+      fields: [container.name, proc.name]
+      values: [[firecrawl-postgres, pg_isready]]
+  override:
+    exceptions: append

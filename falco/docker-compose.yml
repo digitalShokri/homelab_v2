@@ -2,7 +2,7 @@ services:
   falco:
     # Runtime threat detection (syscalls via modern eBPF). Alerts are JSON on
     # stdout -> Alloy docker source -> Loki {service="falco"} -> Grafana alerts.
-    image: falcosecurity/falco:0.45.0
+    image: falcosecurity/falco:0.45.2
     container_name: falco
     restart: unless-stopped
     privileged: true
