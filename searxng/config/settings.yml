@@ -1,0 +1,15 @@
+# Only overrides; everything else comes from the image defaults
+use_default_settings: true
+
+server:
+  # Real value comes from SEARXNG_SECRET in .env
+  secret_key: "overridden-by-SEARXNG_SECRET"
+  # LAN-only API for MCP clients, so no rate limiter (it would need Valkey)
+  limiter: false
+  image_proxy: false
+
+search:
+  # json is what the MCP server and Firecrawl call
+  formats:
+    - html
+    - json

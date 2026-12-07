@@ -74,6 +74,15 @@ include:
 - **Jellyfin** (port 8096): Media streaming server
 - **Landing Page** (port 80): Custom service dashboard
 
+### Search & Scraping (Claude Desktop MCP backends)
+- **SearXNG** (port 8081): Metasearch with JSON API (`/search?format=json`).
+  `searxng/config/settings.yml` is mounted file-only `:ro` (a dir mount gets
+  chowned to UID 977). Limiter off, so LAN only. `SEARXNG_SECRET` in `.env`.
+- **Firecrawl** (port 3003 → container 3002): Scrape/crawl/search API, no auth,
+  LAN only. Its `/search` uses SearXNG (`SEARXNG_ENDPOINT`). Redis, RabbitMQ,
+  Postgres and Playwright sit on the private `firecrawl` network; only
+  `firecrawl-api` joins `monitoring`. No persistent volumes (queue only).
+
 ### Optional Add-ons (Compose profiles, off by default)
 - **n8n** (port 5678, profile `n8n`): Workflow automation. SQLite in
   `n8n/data/` (UID 1000). Enable with `make n8n-enable`; see "Optional Add-ons"
@@ -224,6 +233,8 @@ Services reach each other by container name and container port (e.g.
 | Jellyfin | 8096 | HTTP | Yes |
 | NVIDIA GPU Exporter | 9445 | HTTP | Internal |
 | n8n (add-on) | 5678 | HTTP | Yes (when enabled) |
+| SearXNG | 8081 | HTTP | Yes |
+| Firecrawl API | 3003 | HTTP | Yes |
 
 ## Documentation
 

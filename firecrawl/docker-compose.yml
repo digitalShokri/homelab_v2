@@ -1,0 +1,129 @@
+# Self-hosted Firecrawl (scrape/crawl/search API), adapted from upstream
+# docker-compose.yaml at v2.11 using the prebuilt GHCR images.
+# Only the API joins `monitoring`; Redis, RabbitMQ and Postgres are
+# unauthenticated, so they stay on the private `firecrawl` network.
+# The API itself has no auth (USE_DB_AUTHENTICATION=false): LAN only.
+x-firecrawl-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  firecrawl-api:
+    image: ghcr.io/firecrawl/firecrawl:2.11.209
+    container_name: firecrawl-api
+    restart: unless-stopped
+    command: node dist/src/harness.js --start-docker
+    ports:
+      - "3003:3002"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    environment:
+      HOST: "0.0.0.0"
+      PORT: 3002
+      ENV: local
+      USE_DB_AUTHENTICATION: "false"
+      REDIS_URL: redis://firecrawl-redis:6379
+      REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
+      PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
+      NUQ_RABBITMQ_URL: amqp://firecrawl-rabbitmq:5672
+      POSTGRES_HOST: firecrawl-postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+      NUM_WORKERS_PER_QUEUE: 8
+      CRAWL_CONCURRENT_REQUESTS: 10
+      MAX_CONCURRENT_JOBS: 5
+      BROWSER_POOL_SIZE: 5
+      # /v1|v2/search goes to our SearXNG instead of Google scraping
+      SEARXNG_ENDPOINT: http://searxng:8080
+      LOGGING_LEVEL: info
+    depends_on:
+      firecrawl-redis:
+        condition: service_started
+      firecrawl-playwright:
+        condition: service_started
+      firecrawl-rabbitmq:
+        condition: service_healthy
+      firecrawl-postgres:
+        condition: service_healthy
+    cpus: 4.0
+    mem_limit: 8G
+    memswap_limit: 8G
+    logging: *logging
+    networks:
+      - monitoring
+      - firecrawl
+
+  firecrawl-playwright:
+    # ponytail: upstream publishes only `latest` here; pin a digest if an update breaks it
+    image: ghcr.io/firecrawl/playwright-service:latest
+    container_name: firecrawl-playwright
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      MAX_CONCURRENT_PAGES: 10
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: 2.0
+    mem_limit: 4G
+    memswap_limit: 4G
+    tmpfs:
+      - /tmp/.cache:noexec,nosuid,size=1g
+    logging: *logging
+    networks:
+      - firecrawl
+
+  firecrawl-redis:
+    image: redis:8.2-alpine
+    container_name: firecrawl-redis
+    restart: unless-stopped
+    command: redis-server --bind 0.0.0.0
+    logging: *logging
+    networks:
+      - firecrawl
+
+  firecrawl-rabbitmq:
+    image: rabbitmq:3.13-alpine
+    container_name: firecrawl-rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging: *logging
+    networks:
+      - firecrawl
+
+  firecrawl-postgres:
+    # Job queue only (no persistent volume, same as upstream): losing it loses
+    # in-flight crawls, nothing else. Same `latest`-only caveat as playwright.
+    image: ghcr.io/firecrawl/nuq-postgres:latest
+    container_name: firecrawl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    logging: *logging
+    networks:
+      - firecrawl
+
+networks:
+  firecrawl:
+    name: firecrawl
+    driver: bridge

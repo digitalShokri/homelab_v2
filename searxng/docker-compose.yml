@@ -1,0 +1,17 @@
+# SearXNG metasearch: Claude Desktop's search MCP and Firecrawl's /search use it
+services:
+  searxng:
+    image: searxng/searxng:2026.10.19-81371861f
+    container_name: searxng
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    volumes:
+      # File-only and :ro: mounting the dir lets the image chown it to UID 977
+      - ./config/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      - SEARXNG_BASE_URL=http://${SERVER_IP:-localhost}:8081/
+      # Overrides server.secret_key in settings.yml
+      - SEARXNG_SECRET=${SEARXNG_SECRET:-}
+    networks:
+      - monitoring

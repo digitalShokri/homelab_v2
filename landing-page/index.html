@@ -117,6 +117,8 @@
         .otel { background: linear-gradient(45deg, #425CC7, #3142A5); }
         .nvidia { background: linear-gradient(45deg, #76B900, #5A9100); }
         .n8n { background: linear-gradient(45deg, #EA4B71, #C2185B); }
+        .searxng { background: linear-gradient(45deg, #3050FF, #1A2A99); }
+        .firecrawl { background: linear-gradient(45deg, #FF7A1A, #E0400E); }
 
         .service-title {
             font-size: 1.5rem;
@@ -288,6 +290,22 @@
                 <div class="service-description">Workflow automation. Only running when enabled (make n8n-enable)</div>
                 <div class="service-url">:5678</div>
             </a>
+
+            <a href="" class="service-card" id="searxng-card">
+                <div class="status-indicator"></div>
+                <div class="service-icon searxng">🔍</div>
+                <div class="service-title">SearXNG</div>
+                <div class="service-description">Private metasearch engine, backs Claude Desktop search</div>
+                <div class="service-url">:8081</div>
+            </a>
+
+            <a href="" class="service-card" id="firecrawl-card">
+                <div class="status-indicator"></div>
+                <div class="service-icon firecrawl">🔥</div>
+                <div class="service-title">Firecrawl API</div>
+                <div class="service-description">Self-hosted scrape/crawl/search API (no UI, API only)</div>
+                <div class="service-url">:3003</div>
+            </a>
         </div>
 
         <div class="footer">
@@ -321,7 +339,9 @@
                 { selector: '#cadvisor-card', port: '8080' },
                 { selector: '#nginx-card', port: '81' },
                 { selector: '#nvidia-card', port: '9445' },
-                { selector: '#n8n-card', port: '5678' }
+                { selector: '#n8n-card', port: '5678' },
+                { selector: '#searxng-card', port: '8081' },
+                { selector: '#firecrawl-card', port: '3003' }
             ];
 
             services.forEach(service => {
